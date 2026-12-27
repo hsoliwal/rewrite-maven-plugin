@@ -18,6 +18,7 @@ package org.openrewrite.maven;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.MavenProject;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Result;
@@ -25,8 +26,10 @@ import org.openrewrite.Result;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +56,31 @@ public class AbstractRewriteDryRunMojo extends AbstractRewriteBaseRunMojo {
     @Parameter(property = "failOnDryRunResults", defaultValue = "false")
     private boolean failOnDryRunResults;
 
+    /**
+     * Require a previously unused patch path, even when there are no changes.
+     * Choose a distinct reportOutputDirectory per attempt and per independently run module.
+     */
+    @Parameter(property = "rewrite.requireFreshPatch", defaultValue = "false")
+    private boolean requireFreshPatch;
+
+    private Path patchDirectory() {
+        if (reportOutputDirectory != null) {
+            return Paths.get(reportOutputDirectory);
+        }
+        MavenProject owner = runPerSubmodule ? project : mavenSession.getTopLevelProject();
+        return Paths.get(owner.getBuild().getDirectory()).resolve("rewrite");
+    }
+
+    private void checkPatchPath() throws MojoExecutionException {
+        if (requireFreshPatch) {
+            Path patch = patchDirectory().resolve("rewrite.patch");
+            if (!Files.notExists(patch, LinkOption.NOFOLLOW_LINKS)) {
+                throw new MojoExecutionException("Cannot confirm an unused patch path at " + patch +
+                        ". Choose a fresh reportOutputDirectory.");
+            }
+        }
+    }
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         if (rewriteSkip) {
@@ -72,6 +100,7 @@ public class AbstractRewriteDryRunMojo extends AbstractRewriteBaseRunMojo {
             return;
         }
 
+        checkPatchPath();
         List<Throwable> throwables = new ArrayList<>();
         ExecutionContext ctx = executionContext(throwables);
 
@@ -125,14 +154,7 @@ public class AbstractRewriteDryRunMojo extends AbstractRewriteBaseRunMojo {
                 estimateTimeSaved = estimateTimeSavedSum(result, estimateTimeSaved);
             }
 
-            Path outPath;
-            if (reportOutputDirectory != null) {
-                outPath = Paths.get(reportOutputDirectory);
-            } else if (runPerSubmodule) {
-                outPath = Paths.get(project.getBuild().getDirectory()).resolve("rewrite");
-            } else {
-                outPath = Paths.get(mavenSession.getTopLevelProject().getBuild().getDirectory()).resolve("rewrite");
-            }
+            Path outPath = patchDirectory();
             try {
                 Files.createDirectories(outPath);
             } catch (IOException e) {
@@ -140,7 +162,9 @@ public class AbstractRewriteDryRunMojo extends AbstractRewriteBaseRunMojo {
             }
 
             Path patchFile = outPath.resolve("rewrite.patch");
-            try (BufferedWriter writer = Files.newBufferedWriter(patchFile)) {
+            try (BufferedWriter writer = requireFreshPatch ?
+                    Files.newBufferedWriter(patchFile, StandardOpenOption.CREATE_NEW) :
+                    Files.newBufferedWriter(patchFile)) {
                 Stream.concat(
                                 Stream.concat(results.generated.stream(), results.deleted.stream()),
                                 Stream.concat(results.moved.stream(), results.refactoredInPlace.stream())
@@ -166,6 +190,7 @@ public class AbstractRewriteDryRunMojo extends AbstractRewriteBaseRunMojo {
                 throw new MojoExecutionException("Applying recipes would make changes. See logs for more details.");
             }
         } else {
+            checkPatchPath();
             getLog().info("Applying recipes would make no changes. No patch file generated.");
         }
         putState(State.PROCESSED);
