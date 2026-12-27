@@ -27,6 +27,7 @@ import org.intellij.lang.annotations.Language;
 import org.jspecify.annotations.Nullable;
 import org.openrewrite.config.Environment;
 import org.openrewrite.style.NamedStyles;
+import org.openrewrite.tools.checkstyle.Checker;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -120,7 +121,7 @@ public abstract class ConfigurableRewriteMojo extends AbstractMojo {
      */
     @Parameter(property = "rewrite.exclusions")
     @Nullable
-    private LinkedHashSet<String> exclusions;
+    private Set<String> exclusions;
 
     protected Set<String> getExclusions() {
         return getCleanedSet(exclusions);
@@ -133,7 +134,7 @@ public abstract class ConfigurableRewriteMojo extends AbstractMojo {
      */
     @Parameter(property = "rewrite.plainTextMasks")
     @Nullable
-    private LinkedHashSet<String> plainTextMasks;
+    private Set<String> plainTextMasks;
 
     /**
      * Files to parse as plain text in addition to the default masks, as glob patterns like those of {@code exclusions}.
@@ -141,7 +142,7 @@ public abstract class ConfigurableRewriteMojo extends AbstractMojo {
      */
     @Parameter(property = "rewrite.additionalPlainTextMasks")
     @Nullable
-    private LinkedHashSet<String> additionalPlainTextMasks;
+    private Set<String> additionalPlainTextMasks;
 
     protected Set<String> getPlainTextMasks() {
         Set<String> masks = getCleanedSet(plainTextMasks);
@@ -243,10 +244,13 @@ public abstract class ConfigurableRewriteMojo extends AbstractMojo {
     /**
      * Recipe artifacts to add, as {@code groupId:artifactId:version} coordinates, instead of or in addition to plugin dependencies.
      * These are resolved from the repositories of the project rather than its plugin repositories.
+     * The version can be a range, such as {@code [1.0,2.0)}, which selects the highest matching version. The typetable goals
+     * only select a pre-release when the range contains no release. As commas also separate coordinates, a range containing a comma
+     * must be configured in its own child element, not in a comma separated list or property.
      */
     @Parameter(property = "rewrite.recipeArtifactCoordinates")
     @Nullable
-    private LinkedHashSet<String> recipeArtifactCoordinates;
+    private Set<String> recipeArtifactCoordinates;
 
     @Nullable
     private volatile Set<String> computedRecipes;
@@ -304,7 +308,7 @@ public abstract class ConfigurableRewriteMojo extends AbstractMojo {
                         styles.add(loadCheckstyleConfig(toCheckStyleDocument(xmlCheckstyleRules.getChild(0)), emptyMap()));
                     } else {
                         // When no config location is specified, the maven-checkstyle-plugin falls back on sun_checks.xml
-                        try (InputStream is = org.openrewrite.tools.checkstyle.Checker.class.getResourceAsStream("/sun_checks.xml")) {
+                        try (InputStream is = Checker.class.getResourceAsStream("/sun_checks.xml")) {
                             if (is != null) {
                                 styles.add(loadCheckstyleConfig(is, emptyMap()));
                             }
