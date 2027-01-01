@@ -29,6 +29,7 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.rtinfo.RuntimeInformation;
+import org.apache.maven.settings.Proxy;
 import org.apache.maven.settings.crypto.DefaultSettingsDecryptionRequest;
 import org.apache.maven.settings.crypto.SettingsDecrypter;
 import org.apache.maven.settings.crypto.SettingsDecryptionRequest;
@@ -698,7 +699,8 @@ public class MavenMojoProjectParser {
             mavenSession.getProjectDependencyGraph().getUpstreamProjects(mavenProject, true).forEach(p -> collectPoms(p, allPoms, mavenExecutionContext));
         }
 
-        MavenParser.Builder mavenParserBuilder = MavenParser.builder();
+        // The super POM differs by Maven version: Maven 3.10's sets default encodings and an output timestamp
+        MavenParser.Builder mavenParserBuilder = MavenParser.builder().mavenVersion(buildTool.getVersion());
         mavenParserBuilder.property("basedir", topLevelProject.getBasedir().getAbsoluteFile().getParent());
         mavenParserBuilder.property("project.basedir", topLevelProject.getBasedir().getAbsoluteFile().getParent());
         topLevelProject.getActiveProfiles().forEach(it -> mavenParserBuilder.activeProfiles(it.getId()));
@@ -883,7 +885,7 @@ public class MavenMojoProjectParser {
             SettingsDecryptionRequest decryptionRequest = new DefaultSettingsDecryptionRequest();
             decryptionRequest.setProxies(singletonList(p));
             SettingsDecryptionResult decryptionResult = settingsDecrypter.decrypt(decryptionRequest);
-            org.apache.maven.settings.Proxy decryptedProxy = decryptionResult.getProxies().isEmpty() ? p : decryptionResult.getProxies().get(0);
+            Proxy decryptedProxy = decryptionResult.getProxies().isEmpty() ? p : decryptionResult.getProxies().get(0);
             return new MavenSettings.Proxy(
                     p.getId(),
                     p.isActive(),

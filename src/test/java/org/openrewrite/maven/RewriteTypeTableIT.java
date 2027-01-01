@@ -37,8 +37,42 @@ class RewriteTypeTableIT {
             "contains guava 33.3.1-jre")
           .matches(logLines -> logLines.stream().anyMatch(line -> line.contains("Wrote com.google.guava:guava:jar:32.0.0-jre")),
             "contains guava 32.0.0-jre")
+          .matches(logLines -> logLines.stream().noneMatch(line -> line.contains("Wrote com.google.guava:failureaccess")),
+            "does not contain transitive dependency failureaccess")
+          .matches(logLines -> logLines.stream().noneMatch(line -> line.contains("Wrote com.google.errorprone:error_prone_annotations")),
+            "does not contain transitive dependency error_prone_annotations")
           .matches(logLines -> logLines.stream().anyMatch(line -> line.contains("Wrote %s".formatted(separatorsToSystem("src/main/resources/META-INF/rewrite/classpath.tsv.gz")))),
             "write classpath.tsv.gz");
+        assertThat(result).out().error().isEmpty();
+    }
+
+    @MavenTest
+    void typetable_test(MavenExecutionResult result) {
+        assertThat(result)
+          .isSuccessful()
+          .project().has("src/test/resources/META-INF/rewrite");
+        assertThat(result.getMavenProjectResult().getTargetProjectDirectory().resolve("src/main/resources/META-INF/rewrite"))
+          .doesNotExist();
+        assertThat(result).out().info()
+          .matches(logLines -> logLines.stream().anyMatch(line -> line.contains("Wrote com.google.guava:guava:jar:33.3.1-jre")),
+            "contains guava 33.3.1-jre")
+          .matches(logLines -> logLines.stream().anyMatch(line -> line.contains("Wrote %s".formatted(separatorsToSystem("src/test/resources/META-INF/rewrite/classpath.tsv.gz")))),
+            "write classpath.tsv.gz");
+        assertThat(result).out().error().isEmpty();
+    }
+
+    @MavenTest
+    void typetable_version_range(MavenExecutionResult result) {
+        assertThat(result)
+          .isSuccessful()
+          .project().has("src/main/resources/META-INF/rewrite");
+        assertThat(result).out().info()
+          .filteredOn(line -> line.contains(":jar:"))
+          .containsExactlyInAnyOrder(
+            "Wrote com.google.guava:guava:jar:31.1-jre",
+            "Wrote com.google.guava:guava:jar:32.0.0-jre",
+            "Wrote org.junit.jupiter:junit-jupiter-api:jar:5.12.2",
+            "Wrote org.junit.jupiter:junit-jupiter-api:jar:5.11.0-RC1");
         assertThat(result).out().error().isEmpty();
     }
 
